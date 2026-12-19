@@ -46,7 +46,7 @@ const API_CONFIG = {
 };
 ```
 
-`ENDPOINTS` below it declares all 22 calls — method, path, and whether the
+`ENDPOINTS` below it declares all 23 calls — method, path, and whether the
 bearer token is attached. Change a path there and the whole app follows;
 nothing outside `api()` calls `fetch`.
 
@@ -64,7 +64,12 @@ The footer badge shows `API: mock` or `API: live` so you always know the mode.
 
 ### Demo credentials
 
-Any valid Indian mobile number. The OTP is `123456`.
+Sign up with your own name, mobile number, email, address, and password — or use the pre-seeded demo account:
+
+- Email: `citizen@nagrik.in`
+- Password: `Demo@1234`
+
+Registered mock accounts are stored locally in `localStorage` (`nr_mock_users_v1`) so you can sign up, sign out, and sign back in across refreshes.
 
 ---
 

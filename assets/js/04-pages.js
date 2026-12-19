@@ -112,123 +112,147 @@ async function pageHome() {
   }
 }
 
+/* ---------- AUTH HELPERS ---------- */
+function getAuthNext(fallback = "#/") {
+  const n = new URLSearchParams(location.hash.split("?")[1] || "").get("next");
+  return n && n.startsWith("#/") ? n : fallback;
+}
+function authTabs(active, next) {
+  const q = next && next !== "#/" ? "?next=" + encodeURIComponent(next) : "";
+  return '<div class="auth-tabs" role="tablist" aria-label="Account access">' +
+    '<a role="tab" aria-selected="' + (active === "login") + '" class="' + (active === "login" ? "on" : "") + '" href="#/login' + q + '">Sign in</a>' +
+    '<a role="tab" aria-selected="' + (active === "register") + '" class="' + (active === "register" ? "on" : "") + '" href="#/register' + q + '">Sign up</a>' +
+  "</div>";
+}
+function bindPwToggle(btnSel, inputSel) {
+  const btn = $(btnSel), inp = $(inputSel);
+  if (!btn || !inp) return;
+  btn.onclick = () => {
+    const show = inp.type === "password";
+    inp.type = show ? "text" : "password";
+    btn.textContent = show ? "Hide" : "Show";
+    btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+  };
+}
+function isValidEmail(v) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v || "").trim());
+}
+
 /* ---------- LOGIN ---------- */
 function pageLogin() {
-  const next = new URLSearchParams((location.hash.split("?")[1] || "")).get("next") || "#/";
+  const next = getAuthNext("#/");
+  const q = next !== "#/" ? "?next=" + encodeURIComponent(next) : "";
   $("#app").innerHTML =
     '<div class="wrap-narrow" style="padding-top:38px;padding-bottom:40px">' +
       '<div class="eyebrow">Sign in</div>' +
-      '<h2 style="margin:12px 0 8px">Your mobile number is your account</h2>' +
-      '<p style="color:var(--muted);font-size:14.5px">We use it to send you a code and to update you on your ' +
-        "reports. It is never shown publicly.</p>" +
-      '<div class="card" style="margin-top:20px" id="authCard"></div>' +
+      '<h2 style="margin:12px 0 8px">Welcome back</h2>' +
+      '<p style="color:var(--muted);font-size:14.5px">Sign in with your registered email address and password. ' +
+        "Your contact details are never shown publicly.</p>" +
+      authTabs("login", next) +
+      '<div class="card" style="margin-top:14px" id="authCard">' +
+        '<div class="banner bad hide" id="loginErr" style="margin-bottom:14px"></div>' +
+        '<div class="field"><label class="f" for="lemail">Email address <span class="req">*</span></label>' +
+          '<input class="i" id="lemail" type="email" autocomplete="email" placeholder="you@example.com">' +
+          '<div class="err hide" id="lemailErr"></div></div>' +
+        '<div class="field"><label class="f" for="lpass">Password <span class="req">*</span></label>' +
+          '<div class="pw-wrap">' +
+            '<input class="i" id="lpass" type="password" autocomplete="current-password" placeholder="Enter your password">' +
+            '<button type="button" class="pw-toggle" id="lpassToggle" aria-label="Show password">Show</button>' +
+          "</div>" +
+          '<div class="err hide" id="lpassErr"></div></div>' +
+        (API_CONFIG.useMock
+          ? '<div class="banner info" style="margin-bottom:14px"><div>Demo account: ' +
+            '<strong class="mono">citizen@nagrik.in</strong> · Password: ' +
+            '<strong class="mono">Demo@1234</strong><br>' +
+            '<span style="font-size:12.5px">Or create your own account from the <strong>Sign up</strong> tab.</span></div></div>'
+          : "") +
+        '<button class="btn block" id="doLogin">Sign in</button>' +
+      "</div>" +
       '<p style="margin-top:18px;font-size:13.5px;color:var(--muted)">New here? ' +
-        '<a href="#/register">Create an account</a></p>' +
+        '<a href="#/register' + q + '">Create an account</a></p>' +
     "</div>";
-  stepMobile(next);
-}
 
-function stepMobile(next) {
-  $("#authCard").innerHTML =
-    '<div class="field"><label class="f" for="mob">Mobile number <span class="req">*</span></label>' +
-      '<div class="row" style="flex-wrap:nowrap">' +
-        '<span class="mono" style="padding:11px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--paper)">+91</span>' +
-        '<input class="i" id="mob" inputmode="numeric" autocomplete="tel" maxlength="10" placeholder="98765 43210"></div>' +
-      '<div class="hint">10 digits, no spaces.</div><div class="err hide" id="mobErr"></div></div>' +
-    '<button class="btn block" id="sendOtp">Send code</button>';
+  bindPwToggle("#lpassToggle", "#lpass");
+  $("#lemail").focus();
+  ["#lemail", "#lpass"].forEach(sel =>
+    $(sel).addEventListener("keydown", e => { if (e.key === "Enter") $("#doLogin").click(); })
+  );
 
-  $("#mob").focus();
-  $("#mob").addEventListener("keydown", e => { if (e.key === "Enter") $("#sendOtp").click(); });
-  $("#sendOtp").onclick = async () => {
-    const mobile = $("#mob").value.replace(/\D/g, "");
-    const err = $("#mobErr");
-    if (!/^[6-9]\d{9}$/.test(mobile)) {
-      err.textContent = "That doesn't look like an Indian mobile number."; err.classList.remove("hide"); return;
-    }
-    err.classList.add("hide");
-    const btn = $("#sendOtp"); btn.disabled = true; btn.textContent = "Sending…";
+  $("#doLogin").onclick = async () => {
+    const email = $("#lemail").value.trim().toLowerCase();
+    const password = $("#lpass").value;
+    let ok = true;
+    const set = (id, msg) => {
+      const e = $(id);
+      if (msg) { e.textContent = msg; e.classList.remove("hide"); ok = false; }
+      else e.classList.add("hide");
+    };
+    $("#loginErr").classList.add("hide");
+    set("#lemailErr", !isValidEmail(email) ? "Enter a valid email address." : "");
+    set("#lpassErr", !password ? "Enter your password." : "");
+    if (!ok) return;
+
+    const btn = $("#doLogin"); btn.disabled = true; btn.textContent = "Signing in…";
     try {
-      const res = await api("requestOtp", { body:{ mobile } });
-      stepOtp(mobile, next, res.devHint);
-    } catch (e) {
-      err.textContent = e.message; err.classList.remove("hide");
-      btn.disabled = false; btn.textContent = "Send code";
-    }
-  };
-}
-
-function stepOtp(mobile, next, devHint) {
-  $("#authCard").innerHTML =
-    '<div class="spread" style="margin-bottom:14px"><div><div style="font-size:13px;color:var(--muted)">Code sent to</div>' +
-      '<div class="mono" style="font-weight:600">+91 ' + esc(mobile) + "</div></div>" +
-      '<button class="btn quiet sm" id="changeNum">Change</button></div>' +
-    '<label class="f">6-digit code</label><div class="otpwrap" id="otpWrap">' +
-      Array.from({ length:6 }).map((_, i) =>
-        '<input inputmode="numeric" maxlength="1" aria-label="Digit ' + (i+1) + '">').join("") + "</div>" +
-    '<div class="err hide" id="otpErr"></div>' +
-    (devHint ? '<div class="banner info" style="margin-top:12px"><div>Demo mode — the code is <strong class="mono">' +
-      esc(devHint) + "</strong>.</div></div>" : "") +
-    '<button class="btn block" style="margin-top:14px" id="verify">Verify and continue</button>' +
-    '<button class="btn quiet block sm" style="margin-top:8px" id="resend">Resend code</button>';
-
-  const inputs = [...$("#otpWrap").querySelectorAll("input")];
-  inputs[0].focus();
-  inputs.forEach((el, i) => {
-    el.addEventListener("input", () => {
-      el.value = el.value.replace(/\D/g, "");
-      if (el.value && i < 5) inputs[i + 1].focus();
-      if (inputs.every(x => x.value)) $("#verify").click();
-    });
-    el.addEventListener("keydown", e => {
-      if (e.key === "Backspace" && !el.value && i > 0) inputs[i - 1].focus();
-    });
-    el.addEventListener("paste", e => {
-      const d = (e.clipboardData.getData("text") || "").replace(/\D/g, "").slice(0, 6);
-      if (d) { e.preventDefault(); d.split("").forEach((c, k) => inputs[k] && (inputs[k].value = c));
-               inputs[Math.min(d.length, 5)].focus(); if (d.length === 6) $("#verify").click(); }
-    });
-  });
-
-  $("#changeNum").onclick = () => stepMobile(next);
-  $("#resend").onclick = async () => { await api("requestOtp", { body:{ mobile } }); toast("New code sent"); };
-  $("#verify").onclick = async () => {
-    const otp = inputs.map(i => i.value).join("");
-    const err = $("#otpErr");
-    if (otp.length < 6) { err.textContent = "Enter all six digits."; err.classList.remove("hide"); return; }
-    const btn = $("#verify"); btn.disabled = true; btn.textContent = "Verifying…";
-    try {
-      const res = await api("verifyOtp", { body:{ mobile, otp } });
+      const res = await api("login", { body:{ email, password } });
       API_CONFIG.authToken = res.token;
       state.user = res.user;
-      toast("Signed in");
+      toast("Signed in as " + res.user.displayName);
       renderNav();
       go(next);
     } catch (e) {
-      err.textContent = e.message; err.classList.remove("hide");
-      inputs.forEach(i => (i.value = "")); inputs[0].focus();
-      btn.disabled = false; btn.textContent = "Verify and continue";
+      const box = $("#loginErr");
+      box.innerHTML = "<div>" + esc(e.message) + "</div>";
+      box.classList.remove("hide");
+      btn.disabled = false; btn.textContent = "Sign in";
     }
   };
 }
 
 /* ---------- REGISTER ---------- */
 function pageRegister() {
+  const next = getAuthNext("#/report");
+  const q = next !== "#/" ? "?next=" + encodeURIComponent(next) : "";
   $("#app").innerHTML =
     '<div class="wrap-narrow" style="padding-top:38px;padding-bottom:40px">' +
       '<div class="eyebrow">Create account</div>' +
       '<h2 style="margin:12px 0 8px">Set up your account</h2>' +
-      '<p style="color:var(--muted);font-size:14.5px">Reports carry a display name, or nothing at all if you ' +
-        "choose to stay anonymous. Your number stays private either way.</p>" +
-      '<div class="card" style="margin-top:20px">' +
-        '<div class="field"><label class="f" for="rname">Display name <span class="req">*</span></label>' +
-          '<input class="i" id="rname" maxlength="60" placeholder="How you appear on the register">' +
+      '<p style="color:var(--muted);font-size:14.5px">Register with your name, mobile number, email and address. ' +
+        "You'll use your email and password to sign in later. Your contact details stay private.</p>" +
+      authTabs("register", next) +
+      '<div class="card" style="margin-top:14px">' +
+        '<div class="banner bad hide" id="regErr" style="margin-bottom:14px"></div>' +
+        '<div class="field"><label class="f" for="rname">Full name <span class="req">*</span></label>' +
+          '<input class="i" id="rname" maxlength="60" autocomplete="name" placeholder="How you appear on the register">' +
           '<div class="hint">Use a full name or initials. This appears next to reports you file publicly.</div>' +
           '<div class="err hide" id="rnameErr"></div></div>' +
         '<div class="field"><label class="f" for="rmob">Mobile number <span class="req">*</span></label>' +
           '<div class="row" style="flex-wrap:nowrap">' +
             '<span class="mono" style="padding:11px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--paper)">+91</span>' +
-            '<input class="i" id="rmob" inputmode="numeric" maxlength="10" placeholder="98765 43210"></div>' +
+            '<input class="i" id="rmob" inputmode="numeric" autocomplete="tel" maxlength="10" placeholder="98765 43210"></div>' +
+          '<div class="hint">10-digit Indian mobile number. Never shown publicly.</div>' +
           '<div class="err hide" id="rmobErr"></div></div>' +
+        '<div class="field"><label class="f" for="remail">Email address <span class="req">*</span></label>' +
+          '<input class="i" id="remail" type="email" autocomplete="email" placeholder="you@example.com">' +
+          '<div class="hint">You will use this email to sign in.</div>' +
+          '<div class="err hide" id="remailErr"></div></div>' +
+        '<div class="field"><label class="f" for="raddr">Address <span class="req">*</span></label>' +
+          '<textarea class="i" id="raddr" maxlength="300" style="min-height:78px" autocomplete="street-address" ' +
+            'placeholder="House / flat no., street, locality, city, PIN code"></textarea>' +
+          '<div class="hint">Kept private and never displayed on the public register.</div>' +
+          '<div class="err hide" id="raddrErr"></div></div>' +
+        '<div class="field"><label class="f" for="rpass">Create password <span class="req">*</span></label>' +
+          '<div class="pw-wrap">' +
+            '<input class="i" id="rpass" type="password" autocomplete="new-password" placeholder="At least 6 characters">' +
+            '<button type="button" class="pw-toggle" id="rpassToggle" aria-label="Show password">Show</button>' +
+          "</div>" +
+          '<div class="err hide" id="rpassErr"></div></div>' +
+        '<div class="field"><label class="f" for="rpass2">Confirm password <span class="req">*</span></label>' +
+          '<div class="pw-wrap">' +
+            '<input class="i" id="rpass2" type="password" autocomplete="new-password" placeholder="Re-enter your password">' +
+            '<button type="button" class="pw-toggle" id="rpass2Toggle" aria-label="Show password">Show</button>' +
+          "</div>" +
+          '<div class="err hide" id="rpass2Err"></div></div>' +
         '<div class="field"><label class="f" for="rlang">Language</label>' +
           '<select class="i" id="rlang"><option value="en">English</option><option value="hi">हिन्दी</option></select></div>' +
         '<div class="field"><label class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:9px;font-size:13.5px">' +
@@ -243,29 +267,54 @@ function pageRegister() {
         '<button class="btn block" id="doReg">Create account</button>' +
       "</div>" +
       '<p style="margin-top:18px;font-size:13.5px;color:var(--muted)">Already have an account? ' +
-        '<a href="#/login">Sign in</a></p></div>';
+        '<a href="#/login' + q + '">Sign in</a></p></div>';
+
+  bindPwToggle("#rpassToggle", "#rpass");
+  bindPwToggle("#rpass2Toggle", "#rpass2");
+  $("#rname").focus();
+  ["#rname", "#rmob", "#remail", "#rpass", "#rpass2"].forEach(sel =>
+    $(sel).addEventListener("keydown", e => { if (e.key === "Enter") $("#doReg").click(); })
+  );
 
   $("#doReg").onclick = async () => {
     const name = $("#rname").value.trim();
     const mobile = $("#rmob").value.replace(/\D/g, "");
+    const email = $("#remail").value.trim().toLowerCase();
+    const address = $("#raddr").value.trim();
+    const password = $("#rpass").value;
+    const password2 = $("#rpass2").value;
     let ok = true;
-    const set = (id, msg) => { const e = $(id); if (msg) { e.textContent = msg; e.classList.remove("hide"); ok = false; }
-                               else e.classList.add("hide"); };
+    const set = (id, msg) => {
+      const e = $(id);
+      if (msg) { e.textContent = msg; e.classList.remove("hide"); ok = false; }
+      else e.classList.add("hide");
+    };
+    $("#regErr").classList.add("hide");
     set("#rnameErr", name.length < 2 ? "Enter a name of at least two characters." : "");
     set("#rmobErr", !/^[6-9]\d{9}$/.test(mobile) ? "Enter a valid 10-digit mobile number." : "");
+    set("#remailErr", !isValidEmail(email) ? "Enter a valid email address." : "");
+    set("#raddrErr", address.length < 5 ? "Enter your address." : "");
+    set("#rpassErr", password.length < 6 ? "Password must be at least 6 characters." : "");
+    set("#rpass2Err", password !== password2 ? "Passwords do not match." : "");
     set("#rconsentErr", !$("#rconsent").checked ? "You need to agree before we can publish your reports." : "");
     if (!ok) return;
 
     const btn = $("#doReg"); btn.disabled = true; btn.textContent = "Creating…";
     try {
       const res = await api("register", {
-        body:{ displayName:name, mobile, language:$("#rlang").value,
-               defaultAnonymous:$("#ranon").checked, consentPublish:true, policyVersion:"1.0" }
+        body:{ displayName:name, mobile, email, address, password,
+               language:$("#rlang").value, defaultAnonymous:$("#ranon").checked,
+               consentPublish:true, policyVersion:"1.0" }
       });
       API_CONFIG.authToken = res.token; state.user = res.user;
-      toast("Account created"); renderNav(); go("#/report");
+      toast("Account created — welcome, " + res.user.displayName);
+      renderNav(); go(next);
     } catch (e) {
-      toast(e.message); btn.disabled = false; btn.textContent = "Create account";
+      const box = $("#regErr");
+      box.innerHTML = "<div>" + esc(e.message) + "</div>";
+      box.classList.remove("hide");
+      toast(e.message);
+      btn.disabled = false; btn.textContent = "Create account";
     }
   };
 }
@@ -277,7 +326,7 @@ const WIZ_STEPS = ["Category", "Location", "Evidence", "Details", "Review"];
    fills the gaps with obvious placeholder values instead of blocking. Set
    DEV.freeStepNav = false to restore strict forward-only navigation. */
 const DEV = {
-  freeStepNav : false,  // production: users must complete each step in order
+  freeStepNav : true,
   demo : {
     lat:28.632700, lng:77.219600,
     address:"Near Gate 4, Connaught Place, New Delhi",
@@ -869,6 +918,15 @@ async function pageMe() {
         '<div class="stat"><div class="v">' + u.verificationsMade + '</div><div class="l">verifications made</div></div>' +
         '<div class="stat"><div class="v">' + u.trustScore + '</div><div class="l">trust score</div>' +
           '<div class="d" style="color:var(--muted)">raises the weight of your verifications</div></div>' +
+      "</div>" +
+      '<div class="card" style="margin-bottom:22px">' +
+        '<div class="eyebrow" style="margin-bottom:12px">Contact details (private)</div>' +
+        '<div class="profile-meta">' +
+          '<div><div class="pm-label">Email</div><div class="pm-val">' + esc(u.email || "—") + "</div></div>" +
+          '<div><div class="pm-label">Mobile</div><div class="pm-val mono">' + (u.mobile ? "+91 " + esc(u.mobile) : "—") + "</div></div>" +
+          '<div><div class="pm-label">Address</div><div class="pm-val">' + esc(u.address || "—") + "</div></div>" +
+        "</div>" +
+        '<div class="hint" style="margin-top:10px">Only you can see this. It is never shown on the public register.</div>' +
       "</div>" +
       '<div class="spread" style="margin-bottom:14px"><h3>Reports you filed</h3>' +
         '<a class="btn sm" href="#/report">File another</a></div>' +

@@ -33,9 +33,10 @@ const API_CONFIG = {
    Path params are written as {name} and substituted from opts.pathParams.     */
 const ENDPOINTS = {
   // --- auth -----------------------------------------------------------
+  login           : { method:"POST", path:"/auth/login"                            },
+  register        : { method:"POST", path:"/auth/register"                         },
   requestOtp      : { method:"POST", path:"/auth/otp/request"                      },
   verifyOtp       : { method:"POST", path:"/auth/otp/verify"                       },
-  register        : { method:"POST", path:"/auth/register"                         },
   getProfile      : { method:"GET",  path:"/users/me",              auth:true      },
   updateProfile   : { method:"PUT",  path:"/users/me",              auth:true      },
 
@@ -81,6 +82,32 @@ const ENDPOINTS = {
 const BACKEND_HOOKS = {
 
   /* ---- AUTH ---------------------------------------------------------- */
+  register: {
+    endpoint : "POST /auth/register",
+    input    : "{ displayName, mobile, email, address, password, language, defaultAnonymous, consentPublish, policyVersion }",
+    logic    : [
+      "Validate name, 10-digit Indian mobile, email format, address, and password strength.",
+      "HMAC-SHA256 normalized email -> email_hash, mobile -> mobile_hash. Reject duplicates (409).",
+      "Hash password with Argon2id (or bcrypt cost >= 12); store in app_user.password_hash.",
+      "Write encrypted mobile, email, and address to user_pii (AES-256-GCM).",
+      "Record DPDP consent rows in consent_record.",
+      "Issue a short-lived JWT plus a refresh token row in user_session.",
+      "PREFER an httpOnly cookie over returning the token in the body.",
+    ],
+    output   : "{ token, user }",
+  },
+  login: {
+    endpoint : "POST /auth/login",
+    input    : "{ email, password }",
+    logic    : [
+      "Rate-limit by email_hash AND request IP (rate_limit_counter table).",
+      "Lookup app_user by email_hash; verify password against password_hash in constant time.",
+      "Always return a generic 'Invalid email or password.' on mismatch (no account enumeration).",
+      "Issue a short-lived JWT plus a refresh token row in user_session.",
+      "PREFER an httpOnly cookie over returning the token in the body.",
+    ],
+    output   : "{ token, user }",
+  },
   requestOtp: {
     endpoint : "POST /auth/otp/request",
     input    : "{ mobile }",

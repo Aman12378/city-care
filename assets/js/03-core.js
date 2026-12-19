@@ -76,7 +76,8 @@ function renderNav() {
     '<a class="' + on("#/about") + '" href="#/about">How it works</a>',
     state.user
       ? '<a class="' + on("#/me") + '" href="#/me">' + esc(state.user.displayName) + "</a>"
-      : '<a class="' + on("#/login") + '" href="#/login">Sign in</a>',
+      : '<a class="' + on("#/login") + '" href="#/login">Sign in</a>' +
+        '<a class="' + on("#/register") + '" href="#/register">Sign up</a>',
     '<a class="cta" href="#/report">File a report</a>',
   ].join("");
 

@@ -89,6 +89,70 @@ function catImg(cat, height, extraStyle) {
 const MOCK = {
   seq: 400,
   reports: [],
+  usersKey: "nr_mock_users_v1",
+  _memUsers: null,
+
+  async hashPassword(pw, salt) {
+    const raw = String(salt || "") + "::" + String(pw || "");
+    if (typeof crypto !== "undefined" && crypto.subtle && typeof TextEncoder !== "undefined") {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+      return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+    return this.fakeHash(raw) + this.fakeHash("salt-" + raw);
+  },
+
+  async loadUsers() {
+    if (this._memUsers) return this._memUsers;
+    try {
+      const raw = localStorage.getItem(this.usersKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length) {
+          this._memUsers = parsed;
+          return parsed;
+        }
+      }
+    } catch (e) { /* storage unavailable — fall back to in-memory */ }
+    const demoSalt = "demo-salt-nr-1";
+    const demo = [{
+      publicId: "u-demo-1",
+      displayName: "Aarav Sharma",
+      mobile: "9876543210",
+      email: "citizen@nagrik.in",
+      address: "14, Lajpat Nagar II, New Delhi 110024",
+      language: "en",
+      defaultAnonymous: false,
+      trustScore: 68,
+      reportsFiled: 5,
+      verificationsMade: 11,
+      passwordSalt: demoSalt,
+      passwordHash: await this.hashPassword("Demo@1234", demoSalt),
+    }];
+    this._memUsers = demo;
+    this.saveUsers(demo);
+    return demo;
+  },
+
+  saveUsers(users) {
+    this._memUsers = users;
+    try { localStorage.setItem(this.usersKey, JSON.stringify(users)); }
+    catch (e) { /* storage unavailable */ }
+  },
+
+  publicUser(u) {
+    return {
+      publicId: u.publicId,
+      displayName: u.displayName,
+      mobile: u.mobile,
+      email: u.email,
+      address: u.address,
+      language: u.language || "en",
+      defaultAnonymous: !!u.defaultAnonymous,
+      trustScore: u.trustScore ?? 50,
+      reportsFiled: u.reportsFiled ?? 0,
+      verificationsMade: u.verificationsMade ?? 0,
+    };
+  },
 
   init() {
     const places = [
@@ -174,6 +238,26 @@ const MOCK = {
     const p = o.params || {}, b = o.body || {}, pp = o.pathParams || {};
 
     switch (key) {
+      case "login": {
+        const email = String(b.email || "").trim().toLowerCase();
+        const password = String(b.password || "");
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))
+          throw new Error("Enter a valid email address.");
+        if (!password)
+          throw new Error("Enter your password.");
+        const users = await this.loadUsers();
+        const found = users.find(u => u.email.toLowerCase() === email);
+        if (!found)
+          throw new Error("Invalid email or password.");
+        const checkHash = await this.hashPassword(password, found.passwordSalt);
+        if (checkHash !== found.passwordHash)
+          throw new Error("Invalid email or password.");
+        return {
+          token: "mock-jwt-" + Date.now(),
+          user: this.publicUser(found),
+        };
+      }
+
       case "requestOtp":
         if (!/^[6-9]\d{9}$/.test(String(b.mobile || "")))
           throw new Error("Enter a valid 10-digit Indian mobile number.");
@@ -185,13 +269,56 @@ const MOCK = {
         return {
           token: "mock-jwt-" + Date.now(),
           user: { publicId:"u-1", displayName: b.displayName || "Resident", mobile: b.mobile,
+                  email: b.email || "", address: b.address || "",
                   trustScore: 68, reportsFiled: 5, verificationsMade: 11, language:"en" }
         };
 
-      case "register":
-        return { token:"mock-jwt-" + Date.now(),
-                 user:{ publicId:"u-1", displayName:b.displayName, mobile:b.mobile,
-                        trustScore:50, reportsFiled:0, verificationsMade:0, language:b.language || "en" } };
+      case "register": {
+        const displayName = String(b.displayName || "").trim();
+        const mobile = String(b.mobile || "").replace(/\D/g, "");
+        const email = String(b.email || "").trim().toLowerCase();
+        const address = String(b.address || "").trim();
+        const password = String(b.password || "");
+
+        if (displayName.length < 2)
+          throw new Error("Enter a name of at least two characters.");
+        if (!/^[6-9]\d{9}$/.test(mobile))
+          throw new Error("Enter a valid 10-digit Indian mobile number.");
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))
+          throw new Error("Enter a valid email address.");
+        if (address.length < 5)
+          throw new Error("Enter your address.");
+        if (password.length < 6)
+          throw new Error("Password must be at least 6 characters.");
+
+        const users = await this.loadUsers();
+        if (users.some(u => u.email.toLowerCase() === email))
+          throw new Error("An account with this email already exists. Try signing in.");
+        if (users.some(u => u.mobile === mobile))
+          throw new Error("This mobile number is already registered.");
+
+        const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+        const rec = {
+          publicId: "u-" + Date.now().toString(36),
+          displayName,
+          mobile,
+          email,
+          address,
+          language: b.language || "en",
+          defaultAnonymous: !!b.defaultAnonymous,
+          trustScore: 50,
+          reportsFiled: 0,
+          verificationsMade: 0,
+          passwordSalt: salt,
+          passwordHash: await this.hashPassword(password, salt),
+        };
+        users.push(rec);
+        this.saveUsers(users);
+        return {
+          token: "mock-jwt-" + Date.now(),
+          user: this.publicUser(rec),
+        };
+      }
 
       case "getProfile":
         return state.user;

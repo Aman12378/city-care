@@ -410,6 +410,33 @@ table.tbl tr:last-child td{border-bottom:none}
 }
 .otpwrap input:focus{border-color:var(--green);outline:none;box-shadow:0 0 0 3px var(--green-lt)}
 
+/* ---- AUTH TABS & PASSWORD TOGGLE ---- */
+.auth-tabs{
+  display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;
+  background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+  margin-top:20px;
+}
+.auth-tabs a{
+  display:flex;align-items:center;justify-content:center;min-height:42px;
+  border-radius:var(--r-sm);font-size:14px;font-weight:600;color:var(--ink-2);
+  text-decoration:none;transition:background .15s,color .15s;
+}
+.auth-tabs a:hover{background:var(--green-lt);color:var(--green);text-decoration:none}
+.auth-tabs a.on{background:var(--green);color:var(--on-accent)}
+.auth-tabs a.on:hover{background:var(--green-2);color:var(--on-accent)}
+.pw-wrap{position:relative;display:flex;align-items:center}
+.pw-wrap input.i{padding-right:64px}
+.pw-toggle{
+  position:absolute;right:6px;top:50%;transform:translateY(-50%);
+  border:none;background:transparent;color:var(--green);cursor:pointer;
+  font-family:var(--f-mono);font-size:11px;font-weight:600;letter-spacing:.04em;
+  text-transform:uppercase;padding:8px 9px;border-radius:var(--r-sm);min-height:36px;
+}
+.pw-toggle:hover{background:var(--green-lt)}
+.profile-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.profile-meta .pm-label{font-family:var(--f-mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.profile-meta .pm-val{font-size:14px;font-weight:500;margin-top:3px;word-break:break-word}
+
 .banner{
   border-radius:var(--r);padding:12px 14px;font-size:13.5px;display:flex;gap:10px;align-items:flex-start;
   border:1px solid;line-height:1.5;

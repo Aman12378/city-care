@@ -135,6 +135,8 @@ CREATE TABLE app_user (
   id                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   public_id           CHAR(36) NOT NULL,              -- UUID, used in URLs
   mobile_hash         CHAR(64) NOT NULL,              -- HMAC-SHA256(mobile, pepper) - lookup key
+  email_hash          CHAR(64) NOT NULL,              -- HMAC-SHA256(lowercase(email), pepper) - login key
+  password_hash       VARCHAR(255) NOT NULL,          -- Argon2id / bcrypt password hash
   display_name        VARCHAR(60)  NULL,
   default_anonymous   TINYINT(1)   NOT NULL DEFAULT 0,
   preferred_lang      CHAR(2)      NOT NULL DEFAULT 'en',
@@ -148,6 +150,7 @@ CREATE TABLE app_user (
   PRIMARY KEY (id),
   UNIQUE KEY uk_user_public (public_id),
   UNIQUE KEY uk_user_mobile_hash (mobile_hash),
+  UNIQUE KEY uk_user_email_hash (email_hash),
   KEY idx_user_status (status)
 ) ENGINE=InnoDB;
 
@@ -155,7 +158,8 @@ CREATE TABLE app_user (
 CREATE TABLE user_pii (
   user_id         BIGINT UNSIGNED NOT NULL,
   mobile_enc      VARBINARY(255) NOT NULL,        -- AES-256-GCM, key in KMS/env
-  email_enc       VARBINARY(255) NULL,
+  email_enc       VARBINARY(255) NOT NULL,        -- AES-256-GCM, key in KMS/env
+  address_enc     VARBINARY(512) NULL,            -- AES-256-GCM, key in KMS/env
   updated_at      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
                     ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (user_id),
